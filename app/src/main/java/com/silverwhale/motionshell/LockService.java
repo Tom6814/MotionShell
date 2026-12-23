@@ -23,7 +23,7 @@ public final class LockService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager windowManager;
-    private OverlayWatchView overlayView;
+    private ShellView overlayView;
     private boolean overlayAdded;
 
     private final Runnable overlayWatchdog = new Runnable() {
@@ -97,12 +97,22 @@ public final class LockService extends Service {
     }
 
     private void addOverlay() {
-        if (overlayView == null) overlayView = new OverlayWatchView(this);
+        if (overlayView == null) {
+            overlayView = new ShellView(this);
+            overlayView.setOverlayMode(true);
+            overlayView.setExitListener(() -> {
+                MainActivity.requestExitFromOverlay();
+                ShellState.stopLockService(this);
+                removeOverlay();
+                stopSelf();
+            });
+        }
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
         int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,

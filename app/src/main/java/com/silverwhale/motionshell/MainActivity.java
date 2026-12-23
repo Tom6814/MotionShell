@@ -5,31 +5,19 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
 public final class MainActivity extends Activity {
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private ShellView shellView;
-    private boolean exiting;
+    private static volatile boolean externalExitRequested;
 
-    private final Runnable returnToShell = new Runnable() {
-        @Override public void run() {
-            if (exiting || ShellState.activityVisible || !ShellState.isLockEnabled(MainActivity.this)) return;
-            Intent intent = new Intent(MainActivity.this, MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            try {
-                startActivity(intent);
-            } catch (RuntimeException ignored) {
-            }
-        }
-    };
+    private ShellView shellView;
+
+    static void requestExitFromOverlay() {
+        externalExitRequested = true;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,6 +42,11 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (externalExitRequested) {
+            externalExitRequested = false;
+            exitShell();
+            return;
+        }
         ShellState.activityVisible = true;
         applyImmersiveMode();
         boolean overlayAllowed = ShellState.canOverlay(this);
@@ -67,17 +60,6 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         ShellState.activityVisible = false;
         super.onPause();
-    }
-
-    @Override
-    protected void onUserLeaveHint() {
-        super.onUserLeaveHint();
-        if (!exiting && ShellState.isLockEnabled(this) && ShellState.canOverlay(this)) {
-            handler.removeCallbacks(returnToShell);
-            handler.postDelayed(returnToShell, 420);
-            handler.postDelayed(returnToShell, 900);
-            handler.postDelayed(returnToShell, 1600);
-        }
     }
 
     @Override
@@ -106,8 +88,6 @@ public final class MainActivity extends Activity {
     }
 
     private void exitShell() {
-        exiting = true;
-        handler.removeCallbacks(returnToShell);
         ShellState.stopLockService(this);
         ShellState.activityVisible = true;
         finishAndRemoveTask();
@@ -126,7 +106,6 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        handler.removeCallbacks(returnToShell);
         super.onDestroy();
     }
 }
